@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>المحاسب الذكي - SCVX</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--card2:#334155;--text:#f8fafc;--muted:#94a3b8;--primary:#22c55e;--danger:#ef4444;--warn:#f59e0b;--border:#475569}
+*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);padding:14px}
+.container{max-width:900px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;overflow-x:auto}
+h1,h2,h3{margin:0 0 10px}
+.muted{color:var(--muted);font-size:13px}
+.row,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+input,select,button{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:15px}
+button{cursor:pointer;font-weight:700;border:0;background:var(--primary);color:#052e16}
+button:disabled{opacity:.5}
+button.secondary{background:var(--card2);color:var(--text)}
+button.danger{background:var(--danger);color:#fff}
+td button{width:auto;padding:5px 8px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.stat{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px}
+.val{font-size:20px;font-weight:800;color:var(--primary)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
+.hidden{display:none}
+.msg{margin:8px 0;font-size:14px;color:var(--warn)}
+</style>
+</head>
+<body>
+<div class="container">
+<div id="authSection" class="card">
+  <h1>المحاسب الذكي</h1>
+  <p class="muted">سجّل دخولك أو أنشئ حساباً لحفظ بياناتك سحابياً.</p>
+  <div class="row">
+    <input id="emailInput" type="email" placeholder="البريد الإلكتروني">
+    <input id="passwordInput" type="password" placeholder="كلمة المرور (6 أحرف فأكثر)">
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="loginBtn">تسجيل الدخول</button>
+    <button id="signupBtn" class="secondary">إنشاء حساب جديد</button>
+  </div>
+  <div id="authMsg" class="msg"></div>
+</div>
+
+<div id="appSection" class="hidden">
+  <div class="card">
+    <h2>المحاسب الذكي</h2>
+    <div id="userEmailLabel" class="muted"></div>
+    <div id="appMsg" class="msg">جاري تحميل البيانات...</div>
+    <button id="logoutBtn" class="danger">تسجيل الخروج</button>
+  </div>
+  <div class="card stats">
+    <div class="stat"><div class="muted">قيمة المخزون</div><div id="stockValue" class="val">0</div></div>
+    <div class="stat"><div class="muted">إجمالي المبيعات</div><div id="salesTotal" class="val">0</div></div>
+    <div class="stat"><div class="muted">إجمالي الربح</div><div id="profitTotal" class="val">0</div></div>
+    <div class="stat"><div class="muted">ديون لي</div><div id="owedToMe" class="val">0</div></div>
+    <div class="stat"><div class="muted">ديون عليّ</div><div id="iOwe" class="val" style="color:var(--warn)">0</div></div>
+  </div>
+  <div class="tabs">
+    <button class="secondary" data-tab="itemsTab">المخزون</button>
+    <button class="secondary" data-tab="invoicesTab">الفواتير</button>
+    <button class="secondary" data-tab="debtsTab">الديون</button>
+  </div>
+
+  <div id="itemsTab" class="card">
+    <h3>إضافة / تحديث صنف</h3>
+    <div class="row">
+      <input id="itemName" placeholder="اسم الصنف">
+      <input id="itemQty" type="number" min="0" step="any" placeholder="الكمية">
+      <input id="itemCost" type="number" min="0" step="any" placeholder="سعر الشراء">
+      <input id="itemPrice" type="number" min="0" step="any" placeholder="سعر البيع">
+    </div>
+    <button id="addItemBtn" style="margin-top:10px">حفظ الصنف</button>
+    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>شراء</th><th>بيع</th><th></th></tr></thead><tbody id="itemsTable"></tbody></table>
+  </div>
+
+  <div id="invoicesTab" class="card hidden">
+    <h3>تسجيل فاتورة بيع</h3>
+    <div class="row">
+      <select id="invoiceItemSelect"></select>
+      <input id="invoiceQty" type="number" min="0" step="any" placeholder="الكمية المباعة">
+      <select id="invoiceType"><option value="cash">نقدي</option><option value="debt">آجل</option></select>
+      <input id="invoiceCustomer" placeholder="اسم الزبون (إلزامي للآجل)">
+    </div>
+    <button id="addInvoiceBtn" style="margin-top:10px">إصدار الفاتورة</button>
+    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th><th>الربح</th><th>الزبون</th><th></th></tr></thead><tbody id="invoicesTable"></tbody></table>
+  </div>
+
+  <div id="debtsTab" class="card hidden">
+    <h3>سجل الديون</h3>
+    <div class="row">
+      <input id="debtPerson" placeholder="اسم الشخص / الجهة">
+      <input id="debtAmount" type="number" min="0" step="any" placeholder="المبلغ">
+      <select id="debtDirection"><option value="owed_to_me">لي (عند غيري)</option><option value="i_owe">عليّ (لغيري)</option></select>
+    </div>
+    <button id="addDebtBtn" style="margin-top:10px">إضافة دين</button>
+    <table><thead><tr><th>الاسم</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody id="debtsTable"></tbody></table>
+  </div>
+</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDDade1x6cpaOw_3VE5bov84RMpEKvbBCA",
+  authDomain: "scvx-e7a0c.firebaseapp.com",
+  projectId: "scvx-e7a0c",
+  storageBucket: "scvx-e7a0c.firebasestorage.app",
+  messagingSenderId: "600669969731",
+  appId: "1:600669969731:web:81a15c8afdec5f207fe3f6"
+});
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+
+const $ = id => document.getElementById(id);
+const empty = () => ({ items: [], invoices: [], debts: [] });
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const msg = (t, id = "appMsg") => { $(id).textContent = t; };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+let user = null, unsub = null, loaded = false, state = empty();
+
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () =>
+  ["itemsTab", "invoicesTab", "debtsTab"].forEach(id => $(id).classList.toggle("hidden", id !== b.dataset.tab)));
+
+async function authAction(fn) {
+  msg("لحظة...", "authMsg");
+  try { await fn(auth, $("emailInput").value.trim(), $("passwordInput").value); msg("", "authMsg"); $("passwordInput").value = ""; }
+  catch (e) { msg("تعذرت العملية: " + e.code, "authMsg"); }
+}
+$("loginBtn").onclick = () => authAction(signInWithEmailAndPassword);
+$("signupBtn").onclick = () => authAction(createUserWithEmailAndPassword);
+$("logoutBtn").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, u => {
+  unsub?.(); unsub = null;
+  user = u; loaded = false; state = empty(); render();
+  $("authSection").classList.toggle("hidden", !!u);
+  $("appSection").classList.toggle("hidden", !u);
+  if (!u) return;
+  $("userEmailLabel").textContent = "الحساب: " + u.email;
+  msg("جاري تحميل البيانات...");
+  unsub = onSnapshot(doc(db, "accounts", u.uid), { includeMetadataChanges: true }, snap => {
+    // لا نسمح بالحفظ قبل التأكد من البيانات، حتى لا يُكتب فراغ فوقها
+    if (!snap.exists() && snap.metadata.fromCache) return msg("بانتظار الاتصال لتحميل البيانات...");
+    const d = snap.data() || {};
+    state = { items: d.items || [], invoices: d.invoices || [], debts: d.debts || [] };
+    loaded = true;
+    msg(snap.metadata.hasPendingWrites ? "محفوظ على الجهاز، بانتظار المزامنة..." : snap.metadata.fromCache ? "تعمل من النسخة المحلية." : "متزامن مع السحابة.");
+    render();
+  }, e => msg("خطأ في تحميل البيانات: " + e.code));
+});
+
+function ready() { if (!loaded) msg("انتظر تحميل البيانات أولاً."); return loaded; }
+// بدون await: الكتابة تُحفظ محلياً فوراً وتُرسل عند عودة الإنترنت
+function save() {
+  setDoc(doc(db, "accounts", user.uid), state).catch(e => msg("تعذر الحفظ: " + e.code));
+  render();
+}
+
+$("addItemBtn").onclick = () => {
+  if (!ready()) return;
+  const name = $("itemName").value.trim();
+  const raw = ["itemQty", "itemCost", "itemPrice"].map(id => $(id).value);
+  const [qty, cost, price] = raw.map(Number);
+  if (!name || raw.includes("") || qty < 0 || cost < 0 || price < 0) return msg("أدخل كل بيانات الصنف بشكل صحيح.");
+  const i = state.items.findIndex(x => x.name === name);
+  if (i >= 0 && !confirm("الصنف موجود. هل تريد استبدال بياناته؟")) return;
+  if (i >= 0) state.items[i] = { name, qty, cost, price };
+  else state.items.push({ name, qty, cost, price });
+  ["itemName", "itemQty", "itemCost", "itemPrice"].forEach(id => $(id).value = "");
+  save();
+};
+
+$("addInvoiceBtn").onclick = () => {
+  if (!ready()) return;
+  const item = state.items[$("invoiceItemSelect").value];
+  const qty = Number($("invoiceQty").value);
+  const type = $("invoiceType").value;
+  const customer = $("invoiceCustomer").value.trim();
+  if (!item || qty <= 0 || qty > item.qty) return msg("تحقق من الصنف والكمية المتوفرة.");
+  if (type === "debt" && !customer) return msg("اكتب اسم الزبون لتسجيل الدين.");
+  const id = newId(), total = qty * item.price;
+  item.qty -= qty;
+  state.invoices.unshift({ id, name: item.name, qty, total, profit: qty * (item.price - item.cost), type, customer: customer || "زبون نقدي", date: new Date().toISOString() });
+  if (type === "debt") state.debts.unshift({ invoiceId: id, person: customer, amount: total, direction: "owed_to_me", paid: false });
+  $("invoiceQty").value = $("invoiceCustomer").value = "";
+  save();
+};
+
+$("addDebtBtn").onclick = () => {
+  if (!ready()) return;
+  const person = $("debtPerson").value.trim(), amount = Number($("debtAmount").value);
+  if (!person || amount <= 0) return msg("أدخل اسم الشخص والمبلغ.");
+  state.debts.unshift({ person, amount, direction: $("debtDirection").value, paid: false });
+  $("debtPerson").value = $("debtAmount").value = "";
+  save();
+};
+
+function cancelInvoice(i) {
+  const inv = state.invoices[i];
+  const debt = inv.id && state.debts.find(d => d.invoiceId === inv.id);
+  let note = "إلغاء الفاتورة وإرجاع الكمية للمخزون؟";
+  if (debt?.paid) note += "\nتنبيه: دينها مسدد، تأكد من إرجاع المبلغ للزبون.";
+  if (!inv.id && inv.type === "debt") note += "\nفاتورة قديمة: احذف دينها يدوياً من تبويب الديون.";
+  if (!confirm(note)) return;
+  const item = state.items.find(x => x.name === inv.name);
+  if (item) item.qty += inv.qty;
+  else if (!confirm("الصنف محذوف من المخزون، فلن ترجع الكمية. متابعة؟")) return;
+  if (debt) state.debts.splice(state.debts.indexOf(debt), 1);
+  state.invoices.splice(i, 1);
+  save();
+}
+
+function fill(id, rows, label, cls, action) {
+  $(id).innerHTML = rows.map((cells, i) => `<tr>${cells.map(c => `<td>${esc(c)}</td>`).join("")}<td><button class="${cls}" data-i="${i}">${label(i)}</button></td></tr>`).join("");
+  $(id).querySelectorAll("button").forEach(b => b.onclick = () => ready() && action(+b.dataset.i));
+}
+const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+
+function render() {
+  const { items, invoices, debts } = state;
+  const sel = $("invoiceItemSelect"), chosen = sel.value;
+  sel.innerHTML = items.map((x, i) => `<option value="${i}">${esc(x.name)} (متوفر: ${esc(x.qty)})</option>`).join("");
+  if (items[chosen]) sel.value = chosen;
+
+  fill("itemsTable", items.map(x => [x.name, x.qty, x.cost, x.price]), () => "حذف", "danger", i => {
+    if (confirm("حذف الصنف؟")) { items.splice(i, 1); save(); }
+  });
+  fill("invoicesTable", invoices.map(x => [x.name, x.qty, x.total, x.profit, x.customer]), () => "إلغاء", "danger", cancelInvoice);
+  fill("debtsTable", debts.map(d => [d.person, d.amount, d.paid ? "مسدد" : d.direction === "owed_to_me" ? "لي" : "عليّ"]), i => debts[i].paid ? "تراجع" : "تسديد", "secondary", i => {
+    if (confirm("تغيير حالة التسديد؟")) { debts[i].paid = !debts[i].paid; save(); }
+  });
+
+  const open = dir => sum(debts.filter(d => !d.paid && d.direction === dir), d => d.amount);
+  $("stockValue").textContent = sum(items, x => x.qty * x.cost).toFixed(2);
+  $("salesTotal").textContent = sum(invoices, x => x.total).toFixed(2);
+  $("profitTotal").textContent = sum(invoices, x => x.profit).toFixed(2);
+  $("owedToMe").textContent = open("owed_to_me").toFixed(2);
+  $("iOwe").textContent = open("i_owe").toFixed(2);
+}
+</script>
+</body>
+</html>
