@@ -1,4 +1,4 @@
-const CACHE = "scvx-v1";
+const CACHE = "scvx-v2";
 const FB = "https://www.gstatic.com/firebasejs/11.6.1/firebase-";
 const FILES = ["./", "manifest.json", "icon-192.png", "icon-512.png", FB + "app.js", FB + "auth.js", FB + "firestore.js"];
 
@@ -14,11 +14,11 @@ self.addEventListener("fetch", e => {
   const own = req.url.startsWith(self.registration.scope);
   const lib = req.url.startsWith("https://www.gstatic.com/firebasejs/");
   if (!own && !lib) return;
-  const fromNet = () => fetch(req).then(res => {
+  const hit = caches.match(req, { ignoreSearch: own });
+  const net = hit.then(h => (h && lib) ? h : fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     return res;
-  });
-  e.respondWith(lib
-    ? caches.match(req).then(hit => hit || fromNet())
-    : fromNet().catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match("./"))));
+  }));
+  e.waitUntil(net.catch(() => {}));
+  e.respondWith(hit.then(h => h || net.catch(() => caches.match("./"))));
 });
