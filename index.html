@@ -33,7 +33,8 @@ th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
 </head>
 <body>
 <div class="container">
-<div id="authSection" class="card">
+<div id="boot" class="card"><h2>المحاسب الذكي</h2><p class="muted">جاري فتح البرنامج...</p></div>
+<div id="authSection" class="card hidden">
   <h1>المحاسب الذكي</h1>
   <p class="muted">سجّل دخولك أو أنشئ حساباً لحفظ بياناتك سحابياً.</p>
   <div class="row">
@@ -140,6 +141,7 @@ $("signupBtn").onclick = () => authAction(createUserWithEmailAndPassword);
 $("logoutBtn").onclick = () => signOut(auth);
 
 onAuthStateChanged(auth, u => {
+  $("boot").classList.add("hidden");
   unsub?.(); unsub = null;
   user = u; loaded = false; state = empty(); render();
   $("authSection").classList.toggle("hidden", !!u);
