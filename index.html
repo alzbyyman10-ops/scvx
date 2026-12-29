@@ -28,6 +28,8 @@ td button{width:auto;padding:5px 8px}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
 th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
 .hidden{display:none}
+.val{white-space:pre-line}
+td.cur{text-decoration:underline;cursor:pointer}
 .msg{margin:8px 0;font-size:14px;color:var(--warn)}
 </style>
 </head>
@@ -62,6 +64,15 @@ th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
     <div class="stat"><div class="muted">ديون لي</div><div id="owedToMe" class="val">0</div></div>
     <div class="stat"><div class="muted">ديون عليّ</div><div id="iOwe" class="val" style="color:var(--warn)">0</div></div>
   </div>
+  <div class="card">
+    <h3>النسخ الاحتياطي والتصدير</h3>
+    <div class="row">
+      <button id="backupBtn">حفظ نسخة احتياطية</button>
+      <button id="csvBtn" class="secondary">تصدير لإكسل</button>
+      <button id="restoreBtn" class="secondary">استعادة نسخة</button>
+    </div>
+    <input id="restoreFile" type="file" accept=".json,application/json" class="hidden">
+  </div>
   <div class="tabs">
     <button class="secondary" data-tab="itemsTab">المخزون</button>
     <button class="secondary" data-tab="invoicesTab">الفواتير</button>
@@ -75,9 +86,10 @@ th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
       <input id="itemQty" type="number" min="0" step="any" placeholder="الكمية">
       <input id="itemCost" type="number" min="0" step="any" placeholder="سعر الشراء">
       <input id="itemPrice" type="number" min="0" step="any" placeholder="سعر البيع">
+      <select id="itemCur"><option value="SYP">ليرة سورية</option><option value="USD">دولار $</option></select>
     </div>
     <button id="addItemBtn" style="margin-top:10px">حفظ الصنف</button>
-    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>شراء</th><th>بيع</th><th></th></tr></thead><tbody id="itemsTable"></tbody></table>
+    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>شراء</th><th>بيع</th><th>العملة</th><th></th></tr></thead><tbody id="itemsTable"></tbody></table>
   </div>
 
   <div id="invoicesTab" class="card hidden">
@@ -89,7 +101,7 @@ th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
       <input id="invoiceCustomer" placeholder="اسم الزبون (إلزامي للآجل)">
     </div>
     <button id="addInvoiceBtn" style="margin-top:10px">إصدار الفاتورة</button>
-    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th><th>الربح</th><th>الزبون</th><th></th></tr></thead><tbody id="invoicesTable"></tbody></table>
+    <table><thead><tr><th>الصنف</th><th>الكمية</th><th>الإجمالي</th><th>الربح</th><th>الزبون</th><th>العملة</th><th></th></tr></thead><tbody id="invoicesTable"></tbody></table>
   </div>
 
   <div id="debtsTab" class="card hidden">
@@ -97,14 +109,19 @@ th,td{border-bottom:1px solid var(--border);padding:9px 6px;text-align:right}
     <div class="row">
       <input id="debtPerson" placeholder="اسم الشخص / الجهة">
       <input id="debtAmount" type="number" min="0" step="any" placeholder="المبلغ">
+      <select id="debtCur"><option value="SYP">ليرة سورية</option><option value="USD">دولار $</option></select>
       <select id="debtDirection"><option value="owed_to_me">لي (عند غيري)</option><option value="i_owe">عليّ (لغيري)</option></select>
     </div>
     <button id="addDebtBtn" style="margin-top:10px">إضافة دين</button>
-    <table><thead><tr><th>الاسم</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody id="debtsTable"></tbody></table>
+    <table><thead><tr><th>الاسم</th><th>المبلغ</th><th>الحالة</th><th>العملة</th><th></th></tr></thead><tbody id="debtsTable"></tbody></table>
   </div>
 </div>
 </div>
 
+<script>
+// رسالة بدل التعليق الصامت عند تأخر الفتح
+setTimeout(() => { const b = document.getElementById("boot"); if (!b.classList.contains("hidden")) b.querySelector("p").textContent = "الفتح متأخر. تأكد من الإنترنت أو جرّب إيقاف/تشغيل VPN ثم أعد فتح التطبيق."; }, 10000);
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -125,6 +142,8 @@ const $ = id => document.getElementById(id);
 const empty = () => ({ items: [], invoices: [], debts: [] });
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const msg = (t, id = "appMsg") => { $(id).textContent = t; };
+const cur = x => x.cur === "USD" ? "USD" : "SYP";
+const curName = x => cur(x) === "USD" ? "دولار" : "ل.س";
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 let user = null, unsub = null, loaded = false, state = empty();
 
@@ -175,8 +194,8 @@ $("addItemBtn").onclick = () => {
   if (!name || raw.includes("") || qty < 0 || cost < 0 || price < 0) return msg("أدخل كل بيانات الصنف بشكل صحيح.");
   const i = state.items.findIndex(x => x.name === name);
   if (i >= 0 && !confirm("الصنف موجود. هل تريد استبدال بياناته؟")) return;
-  if (i >= 0) state.items[i] = { name, qty, cost, price };
-  else state.items.push({ name, qty, cost, price });
+  if (i >= 0) state.items[i] = { name, qty, cost, price, cur: $("itemCur").value };
+  else state.items.push({ name, qty, cost, price, cur: $("itemCur").value });
   ["itemName", "itemQty", "itemCost", "itemPrice"].forEach(id => $(id).value = "");
   save();
 };
@@ -191,8 +210,8 @@ $("addInvoiceBtn").onclick = () => {
   if (type === "debt" && !customer) return msg("اكتب اسم الزبون لتسجيل الدين.");
   const id = newId(), total = qty * item.price;
   item.qty -= qty;
-  state.invoices.unshift({ id, name: item.name, qty, total, profit: qty * (item.price - item.cost), type, customer: customer || "زبون نقدي", date: new Date().toISOString() });
-  if (type === "debt") state.debts.unshift({ invoiceId: id, person: customer, amount: total, direction: "owed_to_me", paid: false });
+  state.invoices.unshift({ id, cur: cur(item), name: item.name, qty, total, profit: qty * (item.price - item.cost), type, customer: customer || "زبون نقدي", date: new Date().toISOString() });
+  if (type === "debt") state.debts.unshift({ invoiceId: id, cur: cur(item), person: customer, amount: total, direction: "owed_to_me", paid: false });
   $("invoiceQty").value = $("invoiceCustomer").value = "";
   save();
 };
@@ -201,7 +220,7 @@ $("addDebtBtn").onclick = () => {
   if (!ready()) return;
   const person = $("debtPerson").value.trim(), amount = Number($("debtAmount").value);
   if (!person || amount <= 0) return msg("أدخل اسم الشخص والمبلغ.");
-  state.debts.unshift({ person, amount, direction: $("debtDirection").value, paid: false });
+  state.debts.unshift({ person, amount, cur: $("debtCur").value, direction: $("debtDirection").value, paid: false });
   $("debtPerson").value = $("debtAmount").value = "";
   save();
 };
@@ -227,26 +246,79 @@ function fill(id, rows, label, cls, action) {
 }
 const sum = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 
+// الضغط على العملة يصححها للسجلات القديمة دون تحويل الأرقام
+function tapCur(id, col, list) {
+  [...$(id).querySelectorAll("tr")].forEach((tr, i) => {
+    const td = tr.cells[col];
+    td.className = "cur";
+    td.onclick = () => {
+      const x = list[i], next = cur(x) === "USD" ? "SYP" : "USD";
+      if (!ready() || !confirm("تغيير العملة إلى " + curName({ cur: next }) + "؟ الأرقام لن تتحول.")) return;
+      x.cur = next;
+      const key = x.invoiceId || x.id;
+      if (key) [...state.invoices.filter(v => v.id === key), ...state.debts.filter(d => d.invoiceId === key)].forEach(y => y.cur = next);
+      save();
+    };
+  });
+}
+
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+const today = () => new Date().toISOString().slice(0, 10);
+$("backupBtn").onclick = () => ready() && download(`scvx-backup-${today()}.json`, JSON.stringify(state), "application/json");
+$("csvBtn").onclick = () => {
+  if (!ready()) return;
+  const cell = v => { let t = String(v ?? ""); if (typeof v === "string" && /^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
+  const rows = [["المخزون"], ["الصنف", "الكمية", "شراء", "بيع", "العملة"], ...state.items.map(x => [x.name, x.qty, x.cost, x.price, curName(x)]),
+    [], ["الفواتير"], ["التاريخ", "الصنف", "الكمية", "الإجمالي", "الربح", "الزبون", "النوع", "العملة"], ...state.invoices.map(x => [String(x.date || "").slice(0, 10), x.name, x.qty, x.total, x.profit, x.customer, x.type === "debt" ? "آجل" : "نقدي", curName(x)]),
+    [], ["الديون"], ["الاسم", "المبلغ", "الاتجاه", "الحالة", "العملة"], ...state.debts.map(d => [d.person, d.amount, d.direction === "owed_to_me" ? "لي" : "عليّ", d.paid ? "مسدد" : "غير مسدد", curName(d)])];
+  download(`scvx-${today()}.csv`, "\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+};
+$("restoreBtn").onclick = () => ready() && $("restoreFile").click();
+$("restoreFile").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || !ready()) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (![d.items, d.invoices, d.debts].every(Array.isArray)) throw new Error();
+    if (!confirm("سيتم استبدال كل البيانات الحالية بالنسخة المختارة. متابعة؟")) return;
+    state = { items: d.items, invoices: d.invoices, debts: d.debts };
+    save();
+    msg("تمت استعادة النسخة.");
+  } catch { msg("هذا الملف ليس نسخة احتياطية صالحة."); }
+};
+
 function render() {
   const { items, invoices, debts } = state;
   const sel = $("invoiceItemSelect"), chosen = sel.value;
-  sel.innerHTML = items.map((x, i) => `<option value="${i}">${esc(x.name)} (متوفر: ${esc(x.qty)})</option>`).join("");
+  sel.innerHTML = items.map((x, i) => `<option value="${i}">${esc(x.name)} (متوفر: ${esc(x.qty)}) - ${curName(x)}</option>`).join("");
   if (items[chosen]) sel.value = chosen;
 
-  fill("itemsTable", items.map(x => [x.name, x.qty, x.cost, x.price]), () => "حذف", "danger", i => {
+  fill("itemsTable", items.map(x => [x.name, x.qty, x.cost, x.price, curName(x)]), () => "حذف", "danger", i => {
     if (confirm("حذف الصنف؟")) { items.splice(i, 1); save(); }
   });
-  fill("invoicesTable", invoices.map(x => [x.name, x.qty, x.total, x.profit, x.customer]), () => "إلغاء", "danger", cancelInvoice);
-  fill("debtsTable", debts.map(d => [d.person, d.amount, d.paid ? "مسدد" : d.direction === "owed_to_me" ? "لي" : "عليّ"]), i => debts[i].paid ? "تراجع" : "تسديد", "secondary", i => {
+  fill("invoicesTable", invoices.map(x => [x.name, x.qty, x.total, x.profit, x.customer, curName(x)]), () => "إلغاء", "danger", cancelInvoice);
+  fill("debtsTable", debts.map(d => [d.person, d.amount, d.paid ? "مسدد" : d.direction === "owed_to_me" ? "لي" : "عليّ", curName(d)]), i => debts[i].paid ? "تراجع" : "تسديد", "secondary", i => {
     if (confirm("تغيير حالة التسديد؟")) { debts[i].paid = !debts[i].paid; save(); }
   });
 
-  const open = dir => sum(debts.filter(d => !d.paid && d.direction === dir), d => d.amount);
-  $("stockValue").textContent = sum(items, x => x.qty * x.cost).toFixed(2);
-  $("salesTotal").textContent = sum(invoices, x => x.total).toFixed(2);
-  $("profitTotal").textContent = sum(invoices, x => x.profit).toFixed(2);
-  $("owedToMe").textContent = open("owed_to_me").toFixed(2);
-  $("iOwe").textContent = open("i_owe").toFixed(2);
+  tapCur("itemsTable", 4, items);
+  tapCur("invoicesTable", 5, invoices);
+  tapCur("debtsTable", 3, debts);
+
+  const both = (list, f) => ["SYP", "USD"].map(c => sum(list.filter(x => cur(x) === c), f).toFixed(2) + (c === "USD" ? " $" : " ل.س")).join("\n");
+  const open = dir => debts.filter(d => !d.paid && d.direction === dir);
+  $("stockValue").textContent = both(items, x => x.qty * x.cost);
+  $("salesTotal").textContent = both(invoices, x => x.total);
+  $("profitTotal").textContent = both(invoices, x => x.profit);
+  $("owedToMe").textContent = both(open("owed_to_me"), d => d.amount);
+  $("iOwe").textContent = both(open("i_owe"), d => d.amount);
 }
 </script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
