@@ -68,7 +68,7 @@ td.cur{text-decoration:underline;cursor:pointer}
     <h3>النسخ الاحتياطي والتصدير</h3>
     <div class="row">
       <button id="backupBtn">حفظ نسخة احتياطية</button>
-      <button id="csvBtn" class="secondary">تصدير لإكسل</button>
+      <button id="csvBtn" class="secondary">تصدير تقرير</button>
       <button id="restoreBtn" class="secondary">استعادة نسخة</button>
     </div>
     <input id="restoreFile" type="file" accept=".json,application/json" class="hidden">
@@ -82,13 +82,16 @@ td.cur{text-decoration:underline;cursor:pointer}
   <div id="itemsTab" class="card">
     <h3>إضافة / تحديث صنف</h3>
     <div class="row">
-      <input id="itemName" placeholder="اسم الصنف">
+      <input id="itemGroup" list="groupList" placeholder="القسم الرئيسي (مثال: رز)"><datalist id="groupList"></datalist>
+      <input id="itemName" placeholder="اسم الصنف (مثال: رز قصير)">
       <input id="itemQty" type="number" min="0" step="any" placeholder="الكمية">
       <input id="itemCost" type="number" min="0" step="any" placeholder="سعر الشراء">
       <input id="itemPrice" type="number" min="0" step="any" placeholder="سعر البيع">
       <select id="itemCur"><option value="SYP">ليرة سورية</option><option value="USD">دولار $</option></select>
     </div>
     <button id="addItemBtn" style="margin-top:10px">حفظ الصنف</button>
+    <input id="itemSearch" type="search" placeholder="🔍 ابحث عن صنف أو قسم" style="margin-top:14px">
+    <div id="groups" class="row" style="margin-top:10px"></div>
     <table><thead><tr><th>الصنف</th><th>الكمية</th><th>شراء</th><th>بيع</th><th>العملة</th><th></th></tr></thead><tbody id="itemsTable"></tbody></table>
   </div>
 
@@ -194,9 +197,11 @@ $("addItemBtn").onclick = () => {
   if (!name || raw.includes("") || qty < 0 || cost < 0 || price < 0) return msg("أدخل كل بيانات الصنف بشكل صحيح.");
   const i = state.items.findIndex(x => x.name === name);
   if (i >= 0 && !confirm("الصنف موجود. هل تريد استبدال بياناته؟")) return;
-  if (i >= 0) state.items[i] = { name, qty, cost, price, cur: $("itemCur").value };
-  else state.items.push({ name, qty, cost, price, cur: $("itemCur").value });
-  ["itemName", "itemQty", "itemCost", "itemPrice"].forEach(id => $(id).value = "");
+  const group = $("itemGroup").value.trim() || state.items[i]?.group || "";
+  const item = { name, group, qty, cost, price, cur: $("itemCur").value };
+  if (i >= 0) state.items[i] = item;
+  else state.items.push(item);
+  ["itemGroup", "itemName", "itemQty", "itemCost", "itemPrice"].forEach(id => $(id).value = "");
   save();
 };
 
@@ -273,11 +278,12 @@ const today = () => new Date().toISOString().slice(0, 10);
 $("backupBtn").onclick = () => ready() && download(`scvx-backup-${today()}.json`, JSON.stringify(state), "application/json");
 $("csvBtn").onclick = () => {
   if (!ready()) return;
-  const cell = v => { let t = String(v ?? ""); if (typeof v === "string" && /^[=+\-@]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-  const rows = [["المخزون"], ["الصنف", "الكمية", "شراء", "بيع", "العملة"], ...state.items.map(x => [x.name, x.qty, x.cost, x.price, curName(x)]),
-    [], ["الفواتير"], ["التاريخ", "الصنف", "الكمية", "الإجمالي", "الربح", "الزبون", "النوع", "العملة"], ...state.invoices.map(x => [String(x.date || "").slice(0, 10), x.name, x.qty, x.total, x.profit, x.customer, x.type === "debt" ? "آجل" : "نقدي", curName(x)]),
-    [], ["الديون"], ["الاسم", "المبلغ", "الاتجاه", "الحالة", "العملة"], ...state.debts.map(d => [d.person, d.amount, d.direction === "owed_to_me" ? "لي" : "عليّ", d.paid ? "مسدد" : "غير مسدد", curName(d)])];
-  download(`scvx-${today()}.csv`, "\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+  const table = (title, head, rows) => `<h2>${title}</h2><table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+  const sorted = [...state.items].sort((x, y) => String(x.group || "").localeCompare(String(y.group || "")));
+  download(`scvx-report-${today()}.html`, `<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير المحاسب</title><style>body{font-family:sans-serif;padding:10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:5px;text-align:right}</style><h1>تقرير المحاسب - ${today()}</h1>`
+    + table("المخزون", ["القسم", "الصنف", "الكمية", "شراء", "بيع", "العملة"], sorted.map(x => [x.group || "-", x.name, x.qty, x.cost, x.price, curName(x)]))
+    + table("الفواتير", ["التاريخ", "الصنف", "الكمية", "الإجمالي", "الربح", "الزبون", "العملة"], state.invoices.map(x => [String(x.date || "").slice(0, 10), x.name, x.qty, x.total, x.profit, x.customer, curName(x)]))
+    + table("الديون", ["الاسم", "المبلغ", "الاتجاه", "الحالة", "العملة"], state.debts.map(d => [d.person, d.amount, d.direction === "owed_to_me" ? "لي" : "عليّ", d.paid ? "مسدد" : "غير مسدد", curName(d)])), "text/html;charset=utf-8");
 };
 $("restoreBtn").onclick = () => ready() && $("restoreFile").click();
 $("restoreFile").onchange = async e => {
@@ -294,21 +300,47 @@ $("restoreFile").onchange = async e => {
   } catch { msg("هذا الملف ليس نسخة احتياطية صالحة."); }
 };
 
+let openGroup = "";
+function renderItems() {
+  const items = state.items, q = $("itemSearch").value.trim();
+  const names = [...new Set(items.map(x => x.group).filter(Boolean))].sort();
+  if (!names.includes(openGroup)) openGroup = "";
+  $("groupList").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
+
+  // البحث يشمل كل الأصناف، وإلا نعرض القسم المفتوح أو الأصناف التي بلا قسم
+  const shown = q ? items.filter(x => (x.name + " " + (x.group || "")).includes(q))
+    : items.filter(x => (x.group || "") === openGroup);
+  const buttons = q ? [] : openGroup ? [["", "⬅ رجوع للأقسام"]]
+    : names.map(n => [n, `📁 ${n} (${items.filter(x => x.group === n).length})`]);
+  $("groups").innerHTML = buttons.map(b => `<button class="secondary">${esc(b[1])}</button>`).join("");
+  [...$("groups").querySelectorAll("button")].forEach((el, i) => el.onclick = () => { openGroup = buttons[i][0]; renderItems(); });
+
+  fill("itemsTable", shown.map(x => [x.name, x.qty, x.cost, x.price, curName(x)]), () => "حذف", "danger", i => {
+    if (confirm("حذف الصنف؟")) { items.splice(items.indexOf(shown[i]), 1); save(); }
+  });
+  tapCur("itemsTable", 4, shown);
+  // الضغط على اسم الصنف يعبّئ الخانات للتعديل
+  [...$("itemsTable").querySelectorAll("tr")].forEach((tr, i) => tr.cells[0].onclick = () => {
+    const x = shown[i];
+    $("itemGroup").value = x.group || ""; $("itemName").value = x.name; $("itemQty").value = x.qty;
+    $("itemCost").value = x.cost; $("itemPrice").value = x.price; $("itemCur").value = cur(x);
+    $("itemName").scrollIntoView({ block: "center" });
+  });
+}
+$("itemSearch").oninput = renderItems;
+
 function render() {
   const { items, invoices, debts } = state;
   const sel = $("invoiceItemSelect"), chosen = sel.value;
   sel.innerHTML = items.map((x, i) => `<option value="${i}">${esc(x.name)} (متوفر: ${esc(x.qty)}) - ${curName(x)}</option>`).join("");
   if (items[chosen]) sel.value = chosen;
 
-  fill("itemsTable", items.map(x => [x.name, x.qty, x.cost, x.price, curName(x)]), () => "حذف", "danger", i => {
-    if (confirm("حذف الصنف؟")) { items.splice(i, 1); save(); }
-  });
+  renderItems();
   fill("invoicesTable", invoices.map(x => [x.name, x.qty, x.total, x.profit, x.customer, curName(x)]), () => "إلغاء", "danger", cancelInvoice);
   fill("debtsTable", debts.map(d => [d.person, d.amount, d.paid ? "مسدد" : d.direction === "owed_to_me" ? "لي" : "عليّ", curName(d)]), i => debts[i].paid ? "تراجع" : "تسديد", "secondary", i => {
     if (confirm("تغيير حالة التسديد؟")) { debts[i].paid = !debts[i].paid; save(); }
   });
 
-  tapCur("itemsTable", 4, items);
   tapCur("invoicesTable", 5, invoices);
   tapCur("debtsTable", 3, debts);
 
